@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guard – Revenue Control</title>
+<style>
+:root{--bg:#f5f6f4;--card:#fff;--tx:#18201c;--mu:#66706a;--bd:#e0e4e1;--ac:#0f6b4f;--acx:#fff;--rd:#c62828;--rdb:#fdeaea;--am:#b26a00;--amb:#fff3dc;--gn:#1b7f4b;--gnb:#e5f5ea}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111413;--card:#1b1f1d;--tx:#eceff0;--mu:#9aa39e;--bd:#2b302d;--ac:#3fbf93;--acx:#08140f;--rd:#ff7a7a;--rdb:#3a1d1d;--am:#f0b04a;--amb:#3a2d12;--gn:#5fd28f;--gnb:#15301f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:720px;margin:0 auto;padding-bottom:40px}
+header{padding:14px 16px 8px}h1{font-size:19px;margin:0}
+.sub{color:var(--mu);font-size:13px}.sub a{color:var(--ac)}
+select,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:9px;width:100%}
+header select{margin-top:8px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:6px 16px;position:sticky;top:0;background:var(--bg);z-index:5}
+nav button{flex:none;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:20px;padding:7px 13px;font:inherit;font-size:13px}
+nav button.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+main,.wrap{padding:8px 16px}.wrap{padding-top:40px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:13px;margin:0 0 10px;color:var(--mu);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi b{display:block;font-size:21px}.kpi span,small{font-size:12px;color:var(--mu)}small{display:block}
+.bad{color:var(--rd)}.ok{color:var(--gn)}
+.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600}
+.p-r{background:var(--rdb);color:var(--rd)}.p-a{background:var(--amb);color:var(--am)}.p-g{background:var(--gnb);color:var(--gn)}
+.row{padding:10px 0;border-top:1px solid var(--bd)}.row:first-of-type{border-top:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.btn{border:0;background:var(--ac);color:var(--acx);border-radius:8px;padding:9px 13px;font:inherit;font-size:13px;font-weight:600}
+.btn.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+.f{display:grid;gap:8px}
+.act{display:flex;gap:8px;margin-top:8px;align-items:center}.act input{width:110px}.act select{width:105px}
+.alert{border-left:4px solid var(--rd);background:var(--rdb);padding:10px 12px;border-radius:8px;margin-bottom:8px;font-size:14px}
+.alert.a{border-color:var(--am);background:var(--amb)}
+.logrow{font-size:13px;padding:7px 0;border-top:1px solid var(--bd)}.logrow time{color:var(--mu);margin-right:6px}
+.empty{color:var(--mu);font-size:13px}
+.toast{position:fixed;left:16px;right:16px;bottom:20px;max-width:688px;margin:0 auto;background:var(--gn);color:#fff;padding:12px 14px;border-radius:10px;z-index:20;font-size:14px}
+.toast.bad{background:var(--rd)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="toast" class="toast" style="display:none"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script>
+const URL_='https://nkfmegrqawdfjkpduadl.supabase.co',KEY='sb_publishable_QMJRbS7srhYYKfH1PoKeNg_1R5m20Il';
+function fatal(m){document.getElementById('root').innerHTML='<div class="wrap"><h1>Cannot start</h1><div class="card"><p>'+m+'</p></div></div>'}
+if(typeof supabase==='undefined'){fatal('The connection library did not load. Open this app from your Netlify link (not inside Claude) with internet on.');throw new Error('supabase library missing')}
+const sb=supabase.createClient(URL_,KEY);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const N=n=>'₦'+Math.round(+n||0).toLocaleString('en-NG');
+const D=x=>x?new Date(x).toLocaleString('en-NG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+const LB={hotel:{job:'Stay',ref:'Room number',cust:'Guest name',close:'Check out',units:'Rooms'},laundry:{job:'Order',ref:'Order tag (e.g. L-1001)',cust:'Customer name',close:'Hand over',units:'Items'},restaurant:{job:'Bill',ref:'Bill number',cust:'Table or customer',close:'Close bill',units:'Items'},shortlet:{job:'Booking',ref:'Unit or booking ref',cust:'Guest name',close:'Check out',units:'Units'}};
+let S={tab:'dash',user:null,biz:null,role:null,list:[],shift:null};
+const L=()=>LB[S.biz.type],boss=()=>S.role==='owner'||S.role==='manager';
+async function Q(p){const r=await p;if(r.error)throw r.error;return r.data}
+function toast(m,bad){const t=$('toast');t.textContent=m;t.className='toast'+(bad?' bad':'');t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',5000)}
+
+async function boot(){
+ const t=await sb.from('businesses').select('id').limit(1);
+ if(t.error)return fatal('Database problem: '+esc(t.error.message)+'<br><br>If it mentions a missing table, the SQL file has not been run in Supabase yet.');
+ const {data}=await sb.auth.getSession();if(!data.session)return authView();S.user=data.session.user;await loadBiz()}
+async function loadBiz(){
+ const m=await Q(sb.from('memberships').select('role,businesses(id,name,type)').eq('user_id',S.user.id).eq('active',true));
+ S.list=m.map(x=>Object.assign({role:x.role},x.businesses));
+ if(!S.list.length)return setupView();
+ const k=S.list.find(b=>S.biz&&b.id===S.biz.id)||S.list[0];S.biz=k;S.role=k.role;
+ await loadShift();shell();
+}
+async function loadShift(){const r=await Q(sb.from('shifts').select('*').eq('business_id',S.biz.id).eq('staff_id',S.user.id).is('closed_at',null).limit(1));S.shift=r[0]||null}
+
+function authView(){$('root').innerHTML='<div class="wrap"><h1>🛡️ Guard</h1><div class="sub" style="margin-bottom:14px">Know what your business made today.</div><div class="card f"><input id="em" type="email" placeholder="Email" autocomplete="email"><input id="pw" type="password" placeholder="Password (min 6 characters)" autocomplete="current-password"><button class="btn" data-act="signin">Sign in</button><button class="btn g" data-act="signup">Create account</button></div></div>'}
+function setupView(){$('root').innerHTML='<div class="wrap"><h1>Set up your business</h1><div class="card f"><input id="on" placeholder="Your name"><input id="bn" placeholder="Business name"><select id="bt"><option value="hotel">Hotel</option><option value="laundry">Laundry</option><option value="restaurant">Restaurant</option><option value="shortlet">Shortlet</option></select><button class="btn" data-act="create">Create business</button></div><a href="#" data-act="signout" class="sub">Sign out</a></div>'}
+
+function shell(){
+ const tabs=[['dash','Dashboard'],['jobs',L().job+'s'],['shift','Shift'],['stock','Stock'],['alerts','Alerts']];if(boss())tabs.push(['log','Audit log']);
+ $('root').innerHTML='<header><h1>🛡️ '+esc(S.biz.name)+'</h1><div class="sub">'+esc(S.biz.type)+' · '+esc(S.role)+' · <a href="#" data-act="signout">Sign out</a></div>'+(S.list.length>1?'<select id="bs">'+S.list.map(b=>'<option value="'+b.id+'"'+(b.id===S.biz.id?' selected':'')+'>'+esc(b.name)+'</option>').join('')+'</select>':'')+'</header><nav>'+tabs.map(t=>'<button class="'+(S.tab===t[0]?'on':'')+'" data-go="'+t[0]+'">'+t[1]+'</button>').join('')+'</nav><main id="app"></main>';
+ show();
+}
+async function show(){$('app').innerHTML='<div class="empty">Loading…</div>';try{$('app').innerHTML=await({dash:dash,jobs:jobs,shift:shift,stock:stock,alerts:alerts,log:log}[S.tab])()}catch(x){$('app').innerHTML='';toast(x.message,1)}}
+const alertHtml=a=>a.length?a.map(x=>'<div class="alert '+(x.severity==='amber'?'a':'')+'">'+esc(x.message)+'<small>'+D(x.happened_at)+'</small></div>').join(''):'<div class="empty">All clear.</div>';
+
+async function dash(){
+ const b=S.biz.id;
+ const r=await Promise.all([Q(sb.from('job_balances').select('*').eq('business_id',b)),Q(sb.from('alerts').select('*').eq('business_id',b).order('happened_at',{ascending:false}).limit(5)),Q(sb.from('shift_summary').select('*').eq('business_id',b).order('opened_at',{ascending:false}).limit(6))]);
+ const jb=r[0],al=r[1],ss=r[2];
+ const tot=jb.reduce((a,x)=>a+ +x.total_due,0),paid=jb.reduce((a,x)=>a+ +x.paid,0),owed=jb.reduce((a,x)=>a+Math.max(+x.balance,0),0),open=jb.filter(x=>!x.closed_at).length;
+ let h='<div class="grid"><div class="card kpi"><span>Total billed</span><b>'+N(tot)+'</b></div><div class="card kpi"><span>Money received</span><b>'+N(paid)+'</b></div><div class="card kpi"><span>Still owed</span><b class="'+(owed>0?'bad':'ok')+'">'+N(owed)+'</b></div><div class="card kpi"><span>Open '+esc(L().job.toLowerCase())+'s</span><b>'+open+'</b></div></div>';
+ h+='<div class="card"><h2>Staff cash</h2>';
+ h+=ss.length?ss.map(x=>'<div class="row top"><span><b>'+esc(x.staff)+'</b><small>'+D(x.opened_at)+(x.closed_at?'':' · shift open')+'</small></span><span>'+(x.closed_at?(x.cash_shortfall>0?'<span class="pill p-r">Short '+N(x.cash_shortfall)+'</span>':'<span class="pill p-g">Balanced</span>'):'<span class="pill p-a">'+N(x.recorded_cash)+' so far</span>')+'</span></div>').join(''):'<div class="empty">No shifts yet.</div>';
+ return h+'</div><div class="card"><h2>Red flags</h2>'+alertHtml(al)+'</div>';
+}
+
+async function jobs(){
+ const b=S.biz.id,l=L();
+ const r=await Promise.all([Q(sb.from('jobs').select('id,ref,customer,total_due,units_in,units_out,closed_at,opened_at').eq('business_id',b).order('opened_at',{ascending:false}).limit(40)),Q(sb.from('job_balances').select('job_id,balance,paid').eq('business_id',b))]);
+ const bal={};r[1].forEach(x=>bal[x.job_id]=x);
+ let h='<div class="card"><h2>New '+esc(l.job.toLowerCase())+'</h2><div class="f"><input id="jr" placeholder="'+esc(l.ref)+'"><input id="jc" placeholder="'+esc(l.cust)+'"><input id="ju" type="number" inputmode="numeric" placeholder="'+esc(l.units)+' received" value="1"><input id="jt" type="number" inputmode="numeric" placeholder="Total price (₦)"><input id="jp" type="number" inputmode="numeric" placeholder="Paid now (₦)"><select id="jm"><option value="cash">Cash</option><option value="pos">POS</option><option value="transfer">Transfer</option></select><button class="btn" data-act="newjob">Save</button></div></div>';
+ if(!S.shift)h+='<div class="alert a">No shift open. Start one in the Shift tab so your payments are counted against it.</div>';
+ h+='<div class="card"><h2>Recent '+esc(l.job.toLowerCase())+'s</h2>';
+ h+=r[0].length?r[0].map(j=>{const x=bal[j.id]||{balance:0},owe=+x.balance;
+  let s='<div class="row"><div class="top"><div><b>'+esc(j.ref)+'</b> · '+esc(j.customer)+'<small>'+j.units_in+' '+esc(l.units.toLowerCase())+' · '+N(j.total_due)+(j.closed_at?' · closed, '+(j.units_out==null?'?':j.units_out)+' out':' · open')+'</small></div><div>'+(owe>0?'<span class="pill p-r">Owes '+N(owe)+'</span>':'<span class="pill p-g">Paid</span>')+'</div></div>';
+  if(!j.closed_at)s+='<div class="act"><input id="pa'+j.id+'" type="number" inputmode="numeric" placeholder="Pay ₦"><select id="pm'+j.id+'"><option value="cash">Cash</option><option value="pos">POS</option><option value="transfer">Transfer</option></select><button class="btn g" data-act="pay" data-id="'+j.id+'">Pay</button></div><div class="act"><input id="uo'+j.id+'" type="number" inputmode="numeric" placeholder="'+esc(l.units)+' out"><button class="btn" data-act="close" data-id="'+j.id+'" data-in="'+j.units_in+'">'+esc(l.close)+'</button></div>';
+  return s+'</div>'}).join(''):'<div class="empty">Nothing yet.</div>';
+ return h+'</div>';
+}
+
+async function shift(){
+ let h='<div class="card"><h2>My shift</h2>';
+ if(!S.shift)h+='<div class="empty" style="margin-bottom:8px">No shift open. Payments you record are counted against your shift.</div><button class="btn" data-act="startshift">Start shift</button>';
+ else{const s=(await Q(sb.from('shift_summary').select('*').eq('shift_id',S.shift.id)))[0]||{recorded_cash:0};
+  h+='<div class="kpi"><span>Cash recorded this shift</span><b>'+N(s.recorded_cash)+'</b></div><div class="f" style="margin-top:10px"><input id="sc" type="number" inputmode="numeric" placeholder="Cash you are handing in (₦)"><button class="btn" data-act="endshift">Close shift</button></div>';}
+ return h+'</div>';
+}
+
+async function stock(){
+ const b=S.biz.id,r=await Promise.all([Q(sb.from('stock_variance').select('*').eq('business_id',b)),Q(sb.from('stock_items').select('id,name,unit').eq('business_id',b))]);
+ if(!r[1].length)return '<div class="card"><div class="empty">No supply checks set up for this business type yet.</div></div>';
+ let h='<div class="card"><h2>Record supplies used</h2><div class="f"><select id="si">'+r[1].map(i=>'<option value="'+i.id+'">'+esc(i.name)+' ('+esc(i.unit)+')</option>').join('')+'</select><input id="sq" type="number" step="0.1" inputmode="decimal" placeholder="Quantity used"><input id="sp" type="number" inputmode="numeric" placeholder="Loads / units processed with it"><button class="btn" data-act="usage">Record</button></div></div><div class="card"><h2>Used vs expected</h2>';
+ h+=r[0].map(x=>'<div class="row top"><span><b>'+esc(x.name)+'</b><small>Used '+x.used+esc(x.unit)+' · expected '+(+x.expected).toFixed(1)+esc(x.unit)+'</small></span><span class="pill '+(x.pct_over>15?'p-r':'p-g')+'">'+(x.pct_over>0?'+':'')+x.pct_over+'%</span></div>').join('');
+ return h+'</div>';
+}
+
+async function alerts(){
+ const b=S.biz.id,r=await Promise.all([Q(sb.from('jobs').select('id,ref,customer').eq('business_id',b).is('closed_at',null).order('opened_at',{ascending:false}).limit(40)),Q(sb.from('alerts').select('*').eq('business_id',b).order('happened_at',{ascending:false}).limit(30))]);
+ return '<div class="card"><h2>Discount / void / price change</h2><div class="f"><select id="aj">'+r[0].map(j=>'<option value="'+j.id+'">'+esc(j.ref)+' · '+esc(j.customer)+'</option>').join('')+'</select><select id="ak"><option value="discount">Discount</option><option value="void">Void</option><option value="price_change">Price change</option></select><input id="aa" type="number" inputmode="numeric" placeholder="Amount (₦)"><input id="ar" placeholder="Reason (required)"><button class="btn" data-act="adj">Submit for owner review</button></div></div><div class="card"><h2>Alerts</h2>'+alertHtml(r[1])+'</div>';
+}
+
+async function log(){
+ const r=await Q(sb.from('audit_log').select('*').eq('business_id',S.biz.id).order('created_at',{ascending:false}).limit(50));
+ return '<div class="card"><h2>Audit log (cannot be edited)</h2>'+(r.length?r.map(x=>{const d=x.detail||{};return '<div class="logrow"><time>'+D(x.created_at)+'</time>'+esc(x.action)+(d.ref?' · '+esc(d.ref):'')+(d.amount?' · '+N(d.amount):'')+'</div>'}).join(''):'<div class="empty">Empty.</div>')+'</div>';
+}
+
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-act],[data-go]');if(!b)return;e.preventDefault();
+ const d=b.dataset,v=id=>$(id).value,bz=S.biz&&S.biz.id,me=S.user&&S.user.id;
+ try{
+  if(d.go){S.tab=d.go;return shell()}
+  switch(d.act){
+  case 'signin':case 'signup':{const em=v('em').trim(),pw=v('pw');
+   const r=d.act==='signup'?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw});
+   if(r.error)throw r.error;if(!r.data.session)return toast('Check your email to confirm your account, then sign in.');
+   S.user=r.data.user;await loadBiz();break}
+  case 'signout':await sb.auth.signOut();S={tab:'dash',user:null,biz:null,role:null,list:[],shift:null};authView();break;
+  case 'create':{if(!v('bn').trim()||!v('on').trim())return toast('Enter your name and the business name.',1);
+   await Q(sb.rpc('create_business',{biz_name:v('bn').trim(),biz_type:v('bt'),owner_name:v('on').trim()}));await loadBiz();break}
+  case 'newjob':{const ref=v('jr').trim(),c=v('jc').trim(),u=+v('ju')||1,t=+v('jt'),pd=+v('jp')||0;
+   if(!ref||!c||v('jt')==='')return toast('Fill in the number, name and price.',1);
+   const j=await Q(sb.from('jobs').insert({business_id:bz,ref:ref,customer:c,total_due:t,units_in:u,opened_by:me}).select('id'));
+   if(pd>0)await Q(sb.from('payments').insert({business_id:bz,job_id:j[0].id,shift_id:S.shift?S.shift.id:null,staff_id:me,amount:pd,method:v('jm')}));
+   toast('Saved.');show();break}
+  case 'pay':{const a=+v('pa'+d.id);if(!(a>0))return toast('Enter the amount.',1);
+   await Q(sb.from('payments').insert({business_id:bz,job_id:d.id,shift_id:S.shift?S.shift.id:null,staff_id:me,amount:a,method:v('pm'+d.id)}));toast('Payment recorded.');show();break}
+  case 'close':{const raw=v('uo'+d.id);if(raw===''&&S.biz.type==='laundry')return toast('Count the items you are handing over first.',1);
+   await Q(sb.from('jobs').update({closed_at:new Date().toISOString(),units_out:raw===''?+d.in:+raw}).eq('id',d.id));toast('Done.');show();break}
+  case 'startshift':await Q(sb.from('shifts').insert({business_id:bz,staff_id:me}));await loadShift();toast('Shift started.');show();break;
+  case 'endshift':{if(v('sc')==='')return toast('Enter the cash you are handing in.',1);
+   await Q(sb.from('shifts').update({closed_at:new Date().toISOString(),counted_cash:+v('sc')}).eq('id',S.shift.id));await loadShift();toast('Shift closed.');show();break}
+  case 'usage':{if(!(+v('sq')>=0)||!(+v('sp')>0))return toast('Enter the quantity and how many loads or units.',1);
+   await Q(sb.from('stock_usage').insert({business_id:bz,stock_item_id:v('si'),staff_id:me,qty:+v('sq'),units_processed:+v('sp')}));toast('Recorded.');show();break}
+  case 'adj':{if(v('ar').trim().length<4)return toast('A reason is required.',1);if(!v('aj'))return toast('No open item to adjust.',1);
+   await Q(sb.from('adjustments').insert({business_id:bz,job_id:v('aj'),staff_id:me,kind:v('ak'),amount:+v('aa')||0,reason:v('ar').trim()}));toast('Sent to owner.');show();break}
+  }
+ }catch(x){toast(x.message||'Something went wrong.',1)}
+});
+document.addEventListener('change',async e=>{
+ if(e.target.id==='bs'){const k=S.list.find(b=>b.id===e.target.value);if(k){S.biz=k;S.role=k.role;S.tab='dash';await loadShift();shell()}}
+});
+boot().catch(x=>fatal('Startup error: '+esc(x.message||x)));
+</script>
+</body>
+</html>
